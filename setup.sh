@@ -36,12 +36,14 @@ kebab_to_snake() {
 
 # Function to convert kebab-case to PascalCase
 kebab_to_pascal() {
-    echo "$1" | sed 's/-\([a-z]\)/\U\1/g' | sed 's/^\([a-z]\)/\U\1/'
+    # Split by hyphens, capitalize each part, join
+    echo "$1" | tr '-' '\n' | awk '{print toupper(substr($0,1,1)) substr($0,2)}' | tr -d '\n'
 }
 
 # Function to convert kebab-case to Title Case
 kebab_to_title() {
-    echo "$1" | sed 's/-/ /g' | sed 's/\b\([a-z]\)/\U\1/g'
+    # Split by hyphens, capitalize each part, join with spaces
+    echo "$1" | tr '-' '\n' | awk '{print toupper(substr($0,1,1)) substr($0,2)}' | tr '\n' ' ' | sed 's/ $//'
 }
 
 # Check if plugin name is provided
