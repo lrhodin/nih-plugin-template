@@ -158,5 +158,8 @@ git commit -m "Rename plugin to $TITLE_CASE
 
 print_success "Plugin setup complete!"
 print_status "Your plugin '$TITLE_CASE' is ready for development."
-print_status "Build with: cargo xtask bundle $SNAKE_CASE --release"
-print_status "Sign for development with: cargo xtask dev-sign $SNAKE_CASE"
+print_status "Build and sign for development with: cargo xtask dev-build"
+print_status "Or use the wrapper script: ./dev-build.sh"
+print_status "Or specify name explicitly: cargo xtask dev-build $SNAKE_CASE"
+print_status "Or build separately: cargo xtask bundle $SNAKE_CASE --release"
+print_status "Then sign: cargo xtask dev-sign $SNAKE_CASE"

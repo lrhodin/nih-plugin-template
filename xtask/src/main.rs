@@ -7,23 +7,112 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<String> = env::args().collect();
     
     if args.len() >= 2 && args[1] == "dev-sign" {
-        if args.len() < 3 {
-            eprintln!("Usage: cargo xtask dev-sign <plugin-name>");
-            eprintln!();
-            eprintln!("Signs plugin bundles for development use on macOS.");
-            eprintln!("This removes quarantine attributes and applies ad-hoc code signing.");
-            eprintln!("Also creates symlinks in ~/Library/Audio/Plug-Ins/");
-            eprintln!();
-            eprintln!("Example:");
-            eprintln!("  cargo xtask dev-sign nih_plug_template");
-            std::process::exit(1);
-        }
-        let plugin_name = &args[2];
-        dev_sign_plugin(plugin_name)?;
+        let plugin_name = if args.len() >= 3 {
+            args[2].clone()
+        } else {
+            // Auto-detect plugin name from Cargo.toml
+            match get_plugin_name_from_cargo_toml() {
+                Ok(name) => {
+                    println!("🔍 Auto-detected plugin name: {}", name);
+                    name
+                }
+                Err(e) => {
+                    eprintln!("❌ Could not auto-detect plugin name: {}", e);
+                    eprintln!();
+                    eprintln!("Usage: cargo xtask dev-sign [plugin-name]");
+                    eprintln!();
+                    eprintln!("Signs plugin bundles for development use on macOS.");
+                    eprintln!("This removes quarantine attributes and applies ad-hoc code signing.");
+                    eprintln!("Also creates symlinks in ~/Library/Audio/Plug-Ins/");
+                    eprintln!();
+                    eprintln!("If no plugin name is provided, it will be auto-detected from Cargo.toml.");
+                    eprintln!();
+                    eprintln!("Example:");
+                    eprintln!("  cargo xtask dev-sign");
+                    eprintln!("  cargo xtask dev-sign nih_plug_template");
+                    std::process::exit(1);
+                }
+            }
+        };
+        dev_sign_plugin(&plugin_name)?;
+    } else if args.len() >= 2 && args[1] == "dev-build" {
+        let plugin_name = if args.len() >= 3 {
+            args[2].clone()
+        } else {
+            // Auto-detect plugin name from Cargo.toml
+            match get_plugin_name_from_cargo_toml() {
+                Ok(name) => {
+                    println!("🔍 Auto-detected plugin name: {}", name);
+                    name
+                }
+                Err(e) => {
+                    eprintln!("❌ Could not auto-detect plugin name: {}", e);
+                    eprintln!();
+                    eprintln!("Usage: cargo xtask dev-build [plugin-name]");
+                    eprintln!();
+                    eprintln!("Builds and signs plugin bundles for development use on macOS.");
+                    eprintln!("This combines 'cargo xtask bundle <plugin-name> --release' and 'cargo xtask dev-sign <plugin-name>'");
+                    eprintln!("into a single convenient command.");
+                    eprintln!();
+                    eprintln!("If no plugin name is provided, it will be auto-detected from Cargo.toml.");
+                    eprintln!();
+                    eprintln!("Example:");
+                    eprintln!("  cargo xtask dev-build");
+                    eprintln!("  cargo xtask dev-build nih_plug_template");
+                    std::process::exit(1);
+                }
+            }
+        };
+        dev_build_plugin(&plugin_name)?;
     } else {
         // Delegate to the original nih-plug xtask for other commands
         nih_plug_xtask::main()?;
     }
+    
+    Ok(())
+}
+
+fn get_plugin_name_from_cargo_toml() -> Result<String, Box<dyn std::error::Error>> {
+    let cargo_toml = fs::read_to_string("Cargo.toml")?;
+    
+    // Parse Cargo.toml to find the package name
+    for line in cargo_toml.lines() {
+        let line = line.trim();
+        if line.starts_with("name = \"") && line.ends_with('"') {
+            let name = &line[8..line.len()-1];
+            return Ok(name.to_string());
+        }
+    }
+    
+    Err("Could not find 'name' field in Cargo.toml".into())
+}
+
+fn dev_build_plugin(plugin_name: &str) -> Result<(), Box<dyn std::error::Error>> {
+    println!("🚀 Building and signing plugin for development: {}", plugin_name);
+    println!();
+    
+    // Step 1: Build the plugin
+    println!("📦 Building plugin bundle...");
+    let build_output = Command::new("cargo")
+        .args(&["xtask", "bundle", plugin_name, "--release"])
+        .output()?;
+    
+    if !build_output.status.success() {
+        eprintln!("❌ Build failed:");
+        eprintln!("{}", String::from_utf8_lossy(&build_output.stderr));
+        return Err("Build failed".into());
+    }
+    
+    println!("✅ Plugin bundle built successfully!");
+    println!();
+    
+    // Step 2: Sign the plugin
+    println!("🔐 Signing plugin for development...");
+    dev_sign_plugin(plugin_name)?;
+    
+    println!();
+    println!("🎉 Plugin built and signed successfully!");
+    println!("   Your plugin is ready for development use in your DAW!");
     
     Ok(())
 }

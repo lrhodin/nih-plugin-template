@@ -14,6 +14,22 @@ For local development on macOS, you'll need to bypass Apple's security restricti
 
 ### Quick Start
 
+**Option 1: Auto-detected plugin name (recommended):**
+```shell
+cargo xtask dev-build
+```
+
+**Option 2: Specify plugin name explicitly:**
+```shell
+cargo xtask dev-build nih_plug_template
+```
+
+**Option 3: Use the wrapper script:**
+```shell
+./dev-build.sh
+```
+
+**Option 4: Two-step process:**
 1. **Build the plugin:**
    ```shell
    cargo xtask bundle nih_plug_template --release
@@ -26,9 +42,21 @@ For local development on macOS, you'll need to bypass Apple's security restricti
 
 That's it! Your plugin is now ready to use in your DAW without security warnings.
 
+### What the dev-build command does
+
+The `cargo xtask dev-build [plugin-name]` command combines building and signing into a single convenient step:
+
+- **Auto-detects plugin name** from `Cargo.toml` if not specified
+- **Builds the plugin bundle** using `cargo xtask bundle <plugin-name> --release`
+- **Signs for development** using the same process as `dev-sign` (see below)
+- **Provides clear feedback** about each step and any errors
+- **Ready to use** in your DAW immediately after completion
+
+This is the recommended approach for development as it's faster and less error-prone than running the commands separately.
+
 ### What the dev-sign command does
 
-The `cargo xtask dev-sign <plugin-name>` command:
+The `cargo xtask dev-sign [plugin-name]` command (also supports auto-detection):
 
 - **Removes quarantine attributes** from plugin bundles (prevents "unable to verify malware" errors)
 - **Applies ad-hoc code signing** using `codesign --sign -` (bypasses Apple security)
