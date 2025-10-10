@@ -120,8 +120,8 @@ sed -i.tmp "s/const NAME: &'static str = \"Nih Plug Template\"/const NAME: \&'st
 # Replace CLAP ID
 sed -i.tmp "s/com\.your-domain\.nih-plug-template/com.your-domain.${PLUGIN_NAME//-/-}/g" src/lib.rs
 
-# Replace VST3 Class ID (pad to 16 characters)
-VST3_ID=$(printf "%-16s" "$PLUGIN_NAME" | tr ' ' ' ')
+# Replace VST3 Class ID (truncate to 16 characters)
+VST3_ID=$(printf "%.16s" "$PLUGIN_NAME")
 sed -i.tmp "s/\*b\"nih-plug-templat\"/\*b\"$VST3_ID\"/" src/lib.rs
 
 # Replace export macros
