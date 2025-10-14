@@ -35,6 +35,34 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
         };
         dev_sign_plugin(&plugin_name)?;
+    } else if args.len() >= 2 && args[1] == "test-plugin" {
+        let plugin_name = if args.len() >= 3 {
+            args[2].clone()
+        } else {
+            // Auto-detect plugin name from Cargo.toml
+            match get_plugin_name_from_cargo_toml() {
+                Ok(name) => {
+                    println!("🔍 Auto-detected plugin name: {}", name);
+                    name
+                }
+                Err(e) => {
+                    eprintln!("❌ Could not auto-detect plugin name: {}", e);
+                    eprintln!();
+                    eprintln!("Usage: cargo xtask test-plugin [plugin-name]");
+                    eprintln!();
+                    eprintln!("Tests the built plugin using the plugin host.");
+                    eprintln!("This runs comprehensive validation tests on the plugin.");
+                    eprintln!();
+                    eprintln!("If no plugin name is provided, it will be auto-detected from Cargo.toml.");
+                    eprintln!();
+                    eprintln!("Example:");
+                    eprintln!("  cargo xtask test-plugin");
+                    eprintln!("  cargo xtask test-plugin nih_plug_template");
+                    std::process::exit(1);
+                }
+            }
+        };
+        test_plugin(&plugin_name)?;
     } else if args.len() >= 2 && args[1] == "dev-build" {
         let plugin_name = if args.len() >= 3 {
             args[2].clone()
@@ -233,6 +261,47 @@ fn sign_plugin_bundle(plugin_path: &Path) -> Result<(), Box<dyn std::error::Erro
     }
     
     println!("  ✓ Applied ad-hoc code signing");
+    Ok(())
+}
+
+fn test_plugin(plugin_name: &str) -> Result<(), Box<dyn std::error::Error>> {
+    println!("🧪 Testing plugin: {}", plugin_name);
+    println!();
+    
+    // Get the plugin display name from bundler.toml
+    let plugin_display_name = get_plugin_display_name(plugin_name)?;
+    println!("📦 Plugin display name: {}", plugin_display_name);
+    
+    // Define plugin paths
+    let target_dir = Path::new("target/bundled");
+    let vst3_path = target_dir.join(format!("{}.vst3", plugin_display_name));
+    
+    // Check if VST3 plugin exists
+    if !vst3_path.exists() {
+        return Err(format!(
+            "❌ VST3 plugin not found: {}. Make sure to run 'cargo xtask bundle {} --release' first.",
+            vst3_path.display(),
+            plugin_name
+        ).into());
+    }
+    
+    println!("🎵 Found VST3 plugin: {}", vst3_path.display());
+    
+    // Run the plugin host validation
+    println!("🚀 Running plugin host validation...");
+    let output = Command::new("cargo")
+        .args(&["run", "--package", "plugin-host", "--", "validate", vst3_path.to_str().unwrap()])
+        .output()?;
+    
+    if !output.status.success() {
+        eprintln!("❌ Plugin validation failed:");
+        eprintln!("{}", String::from_utf8_lossy(&output.stderr));
+        return Err("Plugin validation failed".into());
+    }
+    
+    println!("✅ Plugin validation completed successfully!");
+    println!("{}", String::from_utf8_lossy(&output.stdout));
+    
     Ok(())
 }
 
