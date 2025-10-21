@@ -1,31 +1,46 @@
 [package]
-name = "nih_plug_template"
-version = "0.1.0"
+name = "harmony-swarm"
+version = "2.0.0"
 edition = "2021"
-authors = ["Ludvig Rhodin <rhodin.ludvig@gmail.com>"]
-license = "GPL-3.0-or-later"
-homepage = "https://youtu.be/dQw4w9WgXcQ"
-description = "Template for creating an audio plugin"
-
-[workspace]
-members = ["xtask", "plugin-host"]
-
-[lib]
-crate-type = ["cdylib"]
+description = "AI-powered vocal harmony plugin with swarm intelligence"
+authors = ["Autonomous Orchestra <dev@autonomousorchestra.com>"]
+license = "MIT"
+repository = "https://github.com/autonomousorchestra/harmony-swarm"
+keywords = ["audio", "plugin", "harmony", "ai", "midi", "vst"]
+categories = ["multimedia::audio"]
 
 [dependencies]
-# Remove the `assert_process_allocs` feature to allow allocations on the audio
-# thread in debug builds.
-nih_plug = { git = "https://github.com/robbert-vdh/nih-plug.git", features = ["assert_process_allocs"] }
-# Uncomment the below line to disable the on-by-default VST3 feature to remove
-# the GPL compatibility requirement
-# nih_plug = { git = "https://github.com/robbert-vdh/nih-plug.git", default-features = false, features = ["assert_process_allocs"] }
+crossbeam-channel = "0.5"
+rustfft = "5.0"
+num_cpus = "1.0"
+rayon = "1.7"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+anyhow = "1.0"
+thiserror = "1.0"
+
+[features]
+default = ["gui"]
+gui = ["wgpu", "winit", "egui"]
+
+[dependencies.wgpu]
+version = "0.15"
+optional = true
+
+[dependencies.winit]
+version = "0.28"
+optional = true
+
+[dependencies.egui]
+version = "0.21"
+optional = true
 
 [profile.release]
-lto = "thin"
-strip = "symbols"
+lto = true
+codegen-units = 1
+panic = "abort"
+opt-level = 3
 
-[profile.profiling]
-inherits = "release"
+[profile.dev]
+opt-level = 1
 debug = true
-strip = "none"
