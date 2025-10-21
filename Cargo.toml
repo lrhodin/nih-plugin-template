@@ -1,15 +1,16 @@
 [package]
-name = "harmony-swarm"
-version = "2.0.0"
+name = "neural-flock-delay"
+version = "4.0.0"
 edition = "2021"
-description = "AI-powered vocal harmony plugin with swarm intelligence"
+description = "Pure-Rust neural flock delay with quantum-inspired audio processing"
 authors = ["Autonomous Orchestra <dev@autonomousorchestra.com>"]
 license = "MIT"
-repository = "https://github.com/autonomousorchestra/harmony-swarm"
-keywords = ["audio", "plugin", "harmony", "ai", "midi", "vst"]
+repository = "https://github.com/autonomousorchestra/neural-flock-delay"
+keywords = ["audio", "neural", "delay", "flock", "quantum", "pure-rust"]
 categories = ["multimedia::audio"]
 
 [dependencies]
+# Pure Rust dependencies only - no external system libraries
 crossbeam-channel = "0.5"
 rustfft = "5.0"
 num_cpus = "1.0"
@@ -18,28 +19,15 @@ serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 anyhow = "1.0"
 thiserror = "1.0"
-# nih-plug = { version = "0.4", optional = true }  # Temporarily disabled
-hound = { version = "3.5", optional = true }
-# cpal = { version = "0.15", optional = true }  # Requires system audio libraries
-# midir = { version = "0.9", optional = true }  # Requires system MIDI libraries
+# Pure Rust array processing - no external audio/MIDI libraries
+# All audio/MIDI simulation via byte arrays and mathematical models
 
 [features]
-default = ["gui", "real_audio"]
-gui = ["wgpu", "winit", "egui"]
-real_audio = ["hound"]
-# nih_plug_full = ["nih-plug"]  # Temporarily disabled
-
-[dependencies.wgpu]
-version = "0.15"
-optional = true
-
-[dependencies.winit]
-version = "0.28"
-optional = true
-
-[dependencies.egui]
-version = "0.21"
-optional = true
+default = ["pure_rust", "array_simulation"]
+pure_rust = []  # Pure Rust implementation with no external dependencies
+array_simulation = []  # Array-based WAV/MIDI simulation
+neural_processing = []  # Neural network-inspired delay algorithms
+quantum_effects = []  # Quantum superposition and entanglement effects
 
 [profile.release]
 lto = true
@@ -54,6 +42,10 @@ debug = true
 [[bin]]
 name = "test_real_audio_sim"
 path = "test_real_audio_sim.rs"
+
+[[bin]]
+name = "test_neural_flock_delay"
+path = "test_neural_flock_delay.rs"
 
 [dev-dependencies]
 tempfile = "3.0"

@@ -1,5 +1,4 @@
-use std::sync::Arc;
-use std::collections::HashMap;
+// Removed unused imports
 use std::sync::atomic::{AtomicBool, Ordering};
 
 mod audio_engine;
@@ -10,57 +9,70 @@ mod visualization_engine;
 mod thread_pool;
 mod memory_pool;
 mod audio_samples;
+mod array_audio;
+mod neural_flock_delay;
 
 use audio_engine::AudioEngine;
 use midi_handler::MidiHandler;
 use spectral_analyzer::SpectralAnalyzer;
 use harmony_generator::HarmonyGenerator;
 use audio_samples::AudioSampleHandler;
+use array_audio::{ArrayWavSimulator, ArrayMidiSimulator};
+use neural_flock_delay::{NeuralFlockDelay, FlockState};
 
-/// The main HarmonySwarm plugin structure
-pub struct HarmonySwarm {
-    params: HarmonySwarmParams,
+/// The main Neural Flock Delay plugin structure
+pub struct NeuralFlockDelayPlugin {
+    params: FlockDelayParams,
     audio_engine: AudioEngine,
     midi_handler: MidiHandler,
     spectral_analyzer: SpectralAnalyzer,
     harmony_generator: HarmonyGenerator,
     audio_samples: AudioSampleHandler,
+    array_wav: ArrayWavSimulator,
+    array_midi: ArrayMidiSimulator,
+    flock_delay: NeuralFlockDelay,
     is_processing: AtomicBool,
 }
 
-/// Plugin parameters
+/// Plugin parameters for Neural Flock Delay
 #[derive(Debug, Clone)]
-pub struct HarmonySwarmParams {
-    pub harmony_type: HarmonyType,
-    pub voice_count: i32,
-    pub intensity: f32,
-    pub detune: f32,
-    pub formant_shift: f32,
+pub struct FlockDelayParams {
+    pub flock_size: usize,
+    pub max_delay_ms: f32,
+    pub feedback: f32,
+    pub mix: f32,
+    pub observer_threshold: f32,
+    pub measurement_probability: f32,
+    pub quantum_tunneling: bool,
+    pub entanglement_strength: f32,
     pub midi_enabled: bool,
     pub latency_compensation: bool,
 }
 
-/// Harmony types supported by the plugin
+/// Flock delay modes
 #[derive(Debug, PartialEq, Clone, Copy, Eq, Hash)]
-pub enum HarmonyType {
-    Major,
-    Minor,
-    Diminished,
-    Augmented,
-    Suspended,
+pub enum FlockMode {
+    Quantum,
+    Neural,
+    Hybrid,
+    Classical,
 }
 
-impl Default for HarmonySwarm {
+impl Default for NeuralFlockDelayPlugin {
     fn default() -> Self {
         Self::new()
     }
 }
 
-impl HarmonySwarm {
+impl NeuralFlockDelayPlugin {
     pub fn new() -> Self {
+        let sample_rate = 48000.0;
+        let flock_size = 8;
+        let max_delay_ms = 2000.0;
+        
         Self {
-            params: HarmonySwarmParams::default(),
-            audio_engine: AudioEngine::new(48000.0, 1024),
+            params: FlockDelayParams::default(),
+            audio_engine: AudioEngine::new(sample_rate, 1024),
             midi_handler: MidiHandler::new().unwrap_or_else(|_| {
                 println!("Failed to initialize MIDI handler");
                 MidiHandler::dummy()
@@ -68,10 +80,14 @@ impl HarmonySwarm {
             spectral_analyzer: SpectralAnalyzer::new(4096, 0.75),
             harmony_generator: HarmonyGenerator::new(),
             audio_samples: AudioSampleHandler::new(),
+            array_wav: ArrayWavSimulator::new(sample_rate, 2, 16),
+            array_midi: ArrayMidiSimulator::new(),
+            flock_delay: NeuralFlockDelay::new(sample_rate, flock_size, max_delay_ms),
             is_processing: AtomicBool::new(false),
         }
     }
     
+    /// Process audio through neural flock delay
     pub fn process_audio(&mut self, input_samples: &[f32]) -> Vec<f32> {
         if self.is_processing.load(Ordering::SeqCst) {
             return input_samples.to_vec();
@@ -82,74 +98,111 @@ impl HarmonySwarm {
         // Process MIDI events
         self.midi_handler.process_events(&mut self.params);
         
-        // Perform spectral analysis
-        let spectral_frame = self.spectral_analyzer.analyze(input_samples);
+        // Process through neural flock delay
+        let mut output_samples = vec![0.0; input_samples.len()];
+        if let Err(e) = self.flock_delay.process(input_samples, &mut output_samples) {
+            eprintln!("Error processing audio: {}", e);
+            self.is_processing.store(false, Ordering::SeqCst);
+            return input_samples.to_vec();
+        }
         
-        // Generate harmonies
-        let harmony_samples = self.harmony_generator.generate_harmonies(
-            &spectral_frame,
-            self.params.harmony_type,
-            self.params.voice_count as usize,
-            self.params.intensity,
-            self.params.detune,
-            self.params.formant_shift,
-        );
-        
-        // Mix input with harmonies
-        let output_samples: Vec<f32> = input_samples
+        // Mix with dry signal
+        let mix = self.params.mix;
+        let final_output: Vec<f32> = input_samples
             .iter()
-            .zip(harmony_samples.iter())
-            .map(|(input, harmony)| input + harmony)
+            .zip(output_samples.iter())
+            .map(|(dry, wet)| dry * (1.0 - mix) + wet * mix)
             .collect();
         
         self.is_processing.store(false, Ordering::SeqCst);
-        output_samples
+        final_output
     }
     
-    pub fn set_harmony_type(&mut self, harmony_type: HarmonyType) {
-        self.params.harmony_type = harmony_type;
+    pub fn set_flock_size(&mut self, flock_size: usize) {
+        self.params.flock_size = flock_size.max(2).min(16);
+        // Recreate flock delay with new size
+        self.flock_delay = NeuralFlockDelay::new(
+            48000.0, // Fixed sample rate
+            self.params.flock_size,
+            self.params.max_delay_ms,
+        );
     }
     
-    pub fn set_voice_count(&mut self, voice_count: i32) {
-        self.params.voice_count = voice_count.max(1).min(8);
+    pub fn set_max_delay_ms(&mut self, max_delay_ms: f32) {
+        self.params.max_delay_ms = max_delay_ms.max(1.0).min(10000.0);
+        // Recreate flock delay with new max delay
+        self.flock_delay = NeuralFlockDelay::new(
+            48000.0, // Fixed sample rate
+            self.params.flock_size,
+            self.params.max_delay_ms,
+        );
     }
     
-    pub fn set_intensity(&mut self, intensity: f32) {
-        self.params.intensity = intensity.max(0.0).min(1.0);
+    pub fn set_feedback(&mut self, feedback: f32) {
+        self.params.feedback = feedback.max(0.0).min(0.95);
     }
     
-    pub fn set_detune(&mut self, detune: f32) {
-        self.params.detune = detune.max(-50.0).min(50.0);
+    pub fn set_mix(&mut self, mix: f32) {
+        self.params.mix = mix.max(0.0).min(1.0);
     }
     
-    pub fn set_formant_shift(&mut self, formant_shift: f32) {
-        self.params.formant_shift = formant_shift.max(-100.0).min(100.0);
+    pub fn set_observer_threshold(&mut self, threshold: f32) {
+        self.params.observer_threshold = threshold.max(0.0).min(1.0);
+        self.flock_delay.set_observer_threshold(threshold);
     }
     
-    pub fn get_params(&self) -> &HarmonySwarmParams {
+    pub fn set_measurement_probability(&mut self, probability: f32) {
+        self.params.measurement_probability = probability.max(0.0).min(1.0);
+        self.flock_delay.set_measurement_probability(probability);
+    }
+    
+    pub fn set_quantum_tunneling(&mut self, enabled: bool) {
+        self.params.quantum_tunneling = enabled;
+    }
+    
+    pub fn set_entanglement_strength(&mut self, strength: f32) {
+        self.params.entanglement_strength = strength.max(0.0).min(1.0);
+    }
+    
+    pub fn get_params(&self) -> &FlockDelayParams {
         &self.params
     }
     
-    /// Load a WAV file for real audio processing
-    pub fn load_wav_file(&mut self, file_path: &str) -> Result<(), Box<dyn std::error::Error>> {
-        self.audio_samples.load_wav_file(file_path)?;
-        Ok(())
+    /// Get current flock state
+    pub fn get_flock_state(&self) -> FlockState {
+        self.flock_delay.get_flock_state()
     }
     
-    /// Process real audio samples (WAV input → harmony output)
-    pub fn process_real_audio(&mut self, buffer_size: usize) -> Vec<f32> {
-        if !self.audio_samples.is_loaded() {
-            return vec![0.0; buffer_size];
-        }
+    /// Generate synthetic WAV data for testing
+    pub fn generate_synthetic_wav(&mut self, duration_seconds: f32) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
+        self.array_wav.generate_synthetic_wav(duration_seconds).map_err(|e| e.into())
+    }
+    
+    /// Load WAV data from byte array
+    pub fn load_wav_from_bytes(&mut self, wav_bytes: &[u8]) -> Result<(), Box<dyn std::error::Error>> {
+        self.array_wav.load_from_bytes(wav_bytes).map_err(|e| e.into())
+    }
+    
+    /// Process array-based audio samples (WAV input → flock delay output)
+    pub fn process_array_audio(&mut self, buffer_size: usize) -> Vec<f32> {
+        // Get audio samples from array simulator
+        let input_samples = self.array_wav.get_buffer(buffer_size);
         
-        // Get real audio samples
-        let input_samples = self.audio_samples.get_samples(buffer_size);
-        
-        // Process through the harmony generator
+        // Process through neural flock delay
         self.process_audio(&input_samples)
     }
     
-    /// Connect to real MIDI device
+    /// Generate synthetic MIDI events
+    pub fn generate_synthetic_midi(&mut self, duration_seconds: f32) {
+        self.array_midi.generate_synthetic_midi(duration_seconds);
+    }
+    
+    /// Get MIDI events for current time
+    pub fn get_midi_events(&mut self, current_time: u64) -> Vec<array_audio::MidiEvent> {
+        self.array_midi.get_events(current_time)
+    }
+    
+    /// Connect to real MIDI device (simulated)
     pub fn connect_midi(&mut self, port_name: &str) -> Result<(), Box<dyn std::error::Error>> {
         self.midi_handler.connect(port_name)?;
         Ok(())
@@ -158,41 +211,59 @@ impl HarmonySwarm {
     /// List available MIDI ports (simulated)
     pub fn list_midi_ports(&self) -> Vec<String> {
         vec![
-            "Simulated MIDI Port 1".to_string(),
-            "Simulated MIDI Port 2".to_string(),
-            "Virtual Keyboard".to_string(),
+            "Array MIDI Port 1".to_string(),
+            "Array MIDI Port 2".to_string(),
+            "Virtual Flock Keyboard".to_string(),
         ]
     }
     
-    /// Reset audio sample playback
-    pub fn reset_audio_playback(&mut self) {
-        self.audio_samples.reset();
+    /// Reset array audio playback
+    pub fn reset_array_playback(&mut self) {
+        self.array_wav.reset();
     }
     
-    /// Check if real audio is loaded
-    pub fn has_real_audio(&self) -> bool {
-        self.audio_samples.is_loaded()
+    /// Check if array audio is loaded
+    pub fn has_array_audio(&self) -> bool {
+        self.array_wav.total_samples() > 0
     }
     
-    /// Get sample rate of loaded audio
-    pub fn get_sample_rate(&self) -> f32 {
-        self.audio_samples.sample_rate()
+    /// Get sample rate of array audio
+    pub fn get_array_sample_rate(&self) -> f32 {
+        48000.0 // Fixed sample rate
     }
     
-    /// Get sample count of loaded audio
-    pub fn get_sample_count(&self) -> usize {
-        self.audio_samples.sample_count()
+    /// Get sample count of array audio
+    pub fn get_array_sample_count(&self) -> usize {
+        self.array_wav.total_samples()
+    }
+    
+    /// Get current position in array audio
+    pub fn get_array_position(&self) -> usize {
+        self.array_wav.position()
+    }
+    
+    /// Get array MIDI simulator for testing
+    pub fn get_array_midi(&mut self) -> &mut ArrayMidiSimulator {
+        &mut self.array_midi
+    }
+    
+    /// Get array WAV simulator for testing
+    pub fn get_array_wav(&mut self) -> &mut ArrayWavSimulator {
+        &mut self.array_wav
     }
 }
 
-impl Default for HarmonySwarmParams {
+impl Default for FlockDelayParams {
     fn default() -> Self {
         Self {
-            harmony_type: HarmonyType::Major,
-            voice_count: 3,
-            intensity: 0.5,
-            detune: 0.0,
-            formant_shift: 0.0,
+            flock_size: 8,
+            max_delay_ms: 2000.0,
+            feedback: 0.3,
+            mix: 0.5,
+            observer_threshold: 0.5,
+            measurement_probability: 0.1,
+            quantum_tunneling: true,
+            entanglement_strength: 0.2,
             midi_enabled: true,
             latency_compensation: true,
         }

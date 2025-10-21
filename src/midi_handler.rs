@@ -2,7 +2,7 @@ use std::sync::mpsc::{Receiver, Sender};
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::Mutex;
-use crate::HarmonyType;
+// Removed HarmonyType import - using array-based MIDI simulation
 
 // #[cfg(feature = "real_audio")]
 // use midir::{MidiInput, MidiInputPort, MidiOutput, MidiOutputPort};
@@ -26,7 +26,7 @@ pub enum MidiMessage {
 /// MIDI handler for real-time MIDI processing
 pub struct MidiHandler {
     midi_events: Arc<Mutex<(Sender<MidiEvent>, Receiver<MidiEvent>)>>,
-    note_mapping: HashMap<u8, HarmonyType>,
+    note_mapping: HashMap<u8, String>, // Using string keys instead of enum
     cc_mapping: HashMap<u8, String>, // Parameter ID strings
     active_notes: HashMap<u8, u8>, // note -> velocity
     connected: bool,
@@ -73,15 +73,23 @@ impl MidiHandler {
         self.connected = false;
     }
     
-    pub fn process_events(&mut self, params: &mut crate::HarmonySwarmParams) {
+    pub fn process_events(&mut self, params: &mut crate::FlockDelayParams) {
         if let Ok(events) = self.midi_events.lock() {
             while let Ok(event) = events.1.try_recv() {
                 match event.message {
                     MidiMessage::NoteOn { note, velocity } => {
                         self.active_notes.insert(note, velocity);
-                        if let Some(harmony_type) = self.note_mapping.get(&note) {
-                            params.harmony_type = *harmony_type;
-                        }
+                if let Some(harmony_type) = self.note_mapping.get(&note) {
+                    // Map harmony type to flock parameters
+                    match harmony_type.as_str() {
+                        "Major" => params.flock_size = 8,
+                        "Minor" => params.flock_size = 6,
+                        "Diminished" => params.flock_size = 4,
+                        "Augmented" => params.flock_size = 10,
+                        "Suspended" => params.flock_size = 7,
+                        _ => params.flock_size = 8,
+                    }
+                }
                     }
                     MidiMessage::NoteOff { note, .. } => {
                         self.active_notes.remove(&note);
@@ -92,9 +100,9 @@ impl MidiHandler {
                         }
                     }
                     MidiMessage::PitchBend { value } => {
-                        // Map pitch bend to detune parameter
-                        let detune = ((value as f32 - 8192.0) / 8192.0) * 50.0; // ±50 cents
-                        params.detune = detune;
+                        // Map pitch bend to feedback parameter
+                        let feedback = ((value as f32 - 8192.0) / 8192.0) * 0.5; // ±0.5
+                        params.feedback = feedback.clamp(0.0, 0.5);
                     }
                 }
             }
@@ -153,24 +161,24 @@ impl MidiHandler {
         }
     }
     
-    fn update_parameter(&self, params: &mut crate::HarmonySwarmParams, param_id: &str, value: u8) {
+    fn update_parameter(&self, params: &mut crate::FlockDelayParams, param_id: &str, value: u8) {
         let normalized_value = value as f32 / 127.0;
         
         match param_id {
             "intensity" => {
-                params.intensity = normalized_value;
+                params.mix = normalized_value;
             }
             "voice_count" => {
-                let voice_count = (normalized_value * 7.0 + 1.0) as i32; // 1-8 voices
-                params.voice_count = voice_count;
+                let flock_size = (normalized_value * 15.0 + 1.0) as usize; // 1-16 flock members
+                params.flock_size = flock_size;
             }
             "detune" => {
-                let detune = (normalized_value - 0.5) * 100.0; // -50 to +50 cents
-                params.detune = detune;
+                let feedback = normalized_value * 0.5; // 0 to 0.5
+                params.feedback = feedback;
             }
             "formant_shift" => {
-                let formant_shift = (normalized_value - 0.5) * 200.0; // -100 to +100
-                params.formant_shift = formant_shift;
+                let entanglement_strength = normalized_value;
+                params.entanglement_strength = entanglement_strength;
             }
             _ => {
                 // Unknown parameter, ignore
@@ -178,13 +186,13 @@ impl MidiHandler {
         }
     }
     
-    fn create_default_note_mapping() -> HashMap<u8, HarmonyType> {
+    fn create_default_note_mapping() -> HashMap<u8, String> {
         let mut mapping = HashMap::new();
-        mapping.insert(60, HarmonyType::Major);      // C4
-        mapping.insert(62, HarmonyType::Minor);      // D4
-        mapping.insert(63, HarmonyType::Diminished); // D#4
-        mapping.insert(64, HarmonyType::Augmented);  // E4
-        mapping.insert(65, HarmonyType::Suspended);  // F4
+        mapping.insert(60, "Major".to_string());      // C4
+        mapping.insert(62, "Minor".to_string());      // D4
+        mapping.insert(63, "Diminished".to_string()); // D#4
+        mapping.insert(64, "Augmented".to_string());  // E4
+        mapping.insert(65, "Suspended".to_string());  // F4
         mapping
     }
     
