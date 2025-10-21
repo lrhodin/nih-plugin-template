@@ -9,11 +9,13 @@ mod harmony_generator;
 mod visualization_engine;
 mod thread_pool;
 mod memory_pool;
+mod audio_samples;
 
 use audio_engine::AudioEngine;
 use midi_handler::MidiHandler;
 use spectral_analyzer::SpectralAnalyzer;
 use harmony_generator::HarmonyGenerator;
+use audio_samples::AudioSampleHandler;
 
 /// The main HarmonySwarm plugin structure
 pub struct HarmonySwarm {
@@ -22,6 +24,7 @@ pub struct HarmonySwarm {
     midi_handler: MidiHandler,
     spectral_analyzer: SpectralAnalyzer,
     harmony_generator: HarmonyGenerator,
+    audio_samples: AudioSampleHandler,
     is_processing: AtomicBool,
 }
 
@@ -64,6 +67,7 @@ impl HarmonySwarm {
             }),
             spectral_analyzer: SpectralAnalyzer::new(4096, 0.75),
             harmony_generator: HarmonyGenerator::new(),
+            audio_samples: AudioSampleHandler::new(),
             is_processing: AtomicBool::new(false),
         }
     }
@@ -124,6 +128,60 @@ impl HarmonySwarm {
     
     pub fn get_params(&self) -> &HarmonySwarmParams {
         &self.params
+    }
+    
+    /// Load a WAV file for real audio processing
+    pub fn load_wav_file(&mut self, file_path: &str) -> Result<(), Box<dyn std::error::Error>> {
+        self.audio_samples.load_wav_file(file_path)?;
+        Ok(())
+    }
+    
+    /// Process real audio samples (WAV input → harmony output)
+    pub fn process_real_audio(&mut self, buffer_size: usize) -> Vec<f32> {
+        if !self.audio_samples.is_loaded() {
+            return vec![0.0; buffer_size];
+        }
+        
+        // Get real audio samples
+        let input_samples = self.audio_samples.get_samples(buffer_size);
+        
+        // Process through the harmony generator
+        self.process_audio(&input_samples)
+    }
+    
+    /// Connect to real MIDI device
+    pub fn connect_midi(&mut self, port_name: &str) -> Result<(), Box<dyn std::error::Error>> {
+        self.midi_handler.connect(port_name)?;
+        Ok(())
+    }
+    
+    /// List available MIDI ports (simulated)
+    pub fn list_midi_ports(&self) -> Vec<String> {
+        vec![
+            "Simulated MIDI Port 1".to_string(),
+            "Simulated MIDI Port 2".to_string(),
+            "Virtual Keyboard".to_string(),
+        ]
+    }
+    
+    /// Reset audio sample playback
+    pub fn reset_audio_playback(&mut self) {
+        self.audio_samples.reset();
+    }
+    
+    /// Check if real audio is loaded
+    pub fn has_real_audio(&self) -> bool {
+        self.audio_samples.is_loaded()
+    }
+    
+    /// Get sample rate of loaded audio
+    pub fn get_sample_rate(&self) -> f32 {
+        self.audio_samples.sample_rate()
+    }
+    
+    /// Get sample count of loaded audio
+    pub fn get_sample_count(&self) -> usize {
+        self.audio_samples.sample_count()
     }
 }
 
