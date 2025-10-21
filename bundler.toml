@@ -4,5 +4,14 @@
 # [package_name]
 # name = "Human Readable Plugin Name"  # defaults to <package_name>
 
-[nih_plug_template]
-name = "Nih Plug Template"
+[spectral_eel]
+name = "Spectral Eel Simulator"
+bundle = "Spectral Eel Simulator"
+vendor = "Autonomous Orchestra"
+version = "1.0.0"
+description = "Give your bass lines a life of their own"
+homepage = "https://autonomous-orchestra.com/spectral-eel"
+keywords = ["spectral", "eel", "bass", "morphing", "organic"]
+category = "Effect"
+is_synth = false
+has_sidechain = false
