@@ -18,10 +18,16 @@ serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 anyhow = "1.0"
 thiserror = "1.0"
+# nih-plug = { version = "0.4", optional = true }  # Temporarily disabled
+hound = { version = "3.5", optional = true }
+# cpal = { version = "0.15", optional = true }  # Requires system audio libraries
+# midir = { version = "0.9", optional = true }  # Requires system MIDI libraries
 
 [features]
-default = ["gui"]
+default = ["gui", "real_audio"]
 gui = ["wgpu", "winit", "egui"]
+real_audio = ["hound"]
+# nih_plug_full = ["nih-plug"]  # Temporarily disabled
 
 [dependencies.wgpu]
 version = "0.15"
@@ -44,3 +50,10 @@ opt-level = 3
 [profile.dev]
 opt-level = 1
 debug = true
+
+[[bin]]
+name = "test_real_audio_sim"
+path = "test_real_audio_sim.rs"
+
+[dev-dependencies]
+tempfile = "3.0"

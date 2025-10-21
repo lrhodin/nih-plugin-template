@@ -4,6 +4,9 @@ use std::sync::Arc;
 use std::sync::Mutex;
 use crate::HarmonyType;
 
+// #[cfg(feature = "real_audio")]
+// use midir::{MidiInput, MidiInputPort, MidiOutput, MidiOutputPort};
+
 /// MIDI event structure
 #[derive(Debug, Clone)]
 pub struct MidiEvent {
@@ -27,6 +30,12 @@ pub struct MidiHandler {
     cc_mapping: HashMap<u8, String>, // Parameter ID strings
     active_notes: HashMap<u8, u8>, // note -> velocity
     connected: bool,
+    // #[cfg(feature = "real_audio")]
+    // midi_input: Option<MidiInput>,
+    // #[cfg(feature = "real_audio")]
+    // midi_output: Option<MidiOutput>,
+    // #[cfg(feature = "real_audio")]
+    // input_connection: Option<midir::MidiInputConnection<()>>,
 }
 
 impl MidiHandler {
@@ -53,8 +62,9 @@ impl MidiHandler {
         }
     }
     
-    pub fn connect(&mut self, _port_name: &str) -> Result<(), Box<dyn std::error::Error>> {
-        // Mock MIDI connection for testing
+    pub fn connect(&mut self, port_name: &str) -> Result<(), Box<dyn std::error::Error>> {
+        // Simulated MIDI connection for testing
+        println!("Simulating MIDI connection to: {}", port_name);
         self.connected = true;
         Ok(())
     }
