@@ -1,10 +1,10 @@
 use crate::spectral_analyzer::SpectralFrame;
-use crate::HarmonyType;
+// Removed HarmonyType import - using array-based processing
 use std::collections::HashMap;
 
 /// Harmony generator using AI swarm intelligence
 pub struct HarmonyGenerator {
-    harmony_ratios: HashMap<HarmonyType, Vec<f32>>,
+    harmony_ratios: HashMap<String, Vec<f32>>, // Using string keys instead of enum
     voice_generators: Vec<VoiceGenerator>,
     formant_shifter: FormantShifter,
 }
@@ -25,11 +25,11 @@ pub struct FormantShifter {
 impl HarmonyGenerator {
     pub fn new() -> Self {
         let mut harmony_ratios = HashMap::new();
-        harmony_ratios.insert(HarmonyType::Major, vec![1.0, 1.25, 1.5]); // Root, Third, Fifth
-        harmony_ratios.insert(HarmonyType::Minor, vec![1.0, 1.2, 1.5]);  // Root, Minor Third, Fifth
-        harmony_ratios.insert(HarmonyType::Diminished, vec![1.0, 1.2, 1.4]);
-        harmony_ratios.insert(HarmonyType::Augmented, vec![1.0, 1.25, 1.6]);
-        harmony_ratios.insert(HarmonyType::Suspended, vec![1.0, 1.33, 1.5]);
+        harmony_ratios.insert("Major".to_string(), vec![1.0, 1.25, 1.5]); // Root, Third, Fifth
+        harmony_ratios.insert("Minor".to_string(), vec![1.0, 1.2, 1.5]);  // Root, Minor Third, Fifth
+        harmony_ratios.insert("Diminished".to_string(), vec![1.0, 1.2, 1.4]);
+        harmony_ratios.insert("Augmented".to_string(), vec![1.0, 1.25, 1.6]);
+        harmony_ratios.insert("Suspended".to_string(), vec![1.0, 1.33, 1.5]);
         
         Self {
             harmony_ratios,
@@ -41,7 +41,7 @@ impl HarmonyGenerator {
     pub fn generate_harmonies(
         &mut self,
         spectral_frame: &SpectralFrame,
-        harmony_type: HarmonyType,
+        harmony_type: &str,
         voice_count: usize,
         intensity: f32,
         detune: f32,
@@ -54,7 +54,7 @@ impl HarmonyGenerator {
             return vec![0.0; spectral_frame.magnitude_spectrum.len()];
         }
         
-        let ratios = self.harmony_ratios.get(&harmony_type).unwrap();
+        let ratios = self.harmony_ratios.get(harmony_type).unwrap();
         
         // Generate harmony frequencies
         let harmony_frequencies: Vec<f32> = ratios
