@@ -1,157 +1,142 @@
-use nih_plug::prelude::*;
 use std::sync::Arc;
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 
-// This is a shortened version of the gain example with most comments removed, check out
-// https://github.com/robbert-vdh/nih-plug/blob/master/plugins/examples/gain/src/lib.rs to get
-// started
+mod audio_engine;
+mod midi_handler;
+mod spectral_analyzer;
+mod harmony_generator;
+mod visualization_engine;
+mod thread_pool;
+mod memory_pool;
 
-struct NihPlugTemplate {
-    params: Arc<NihPlugTemplateParams>,
+use audio_engine::AudioEngine;
+use midi_handler::MidiHandler;
+use spectral_analyzer::SpectralAnalyzer;
+use harmony_generator::HarmonyGenerator;
+
+/// The main HarmonySwarm plugin structure
+pub struct HarmonySwarm {
+    params: HarmonySwarmParams,
+    audio_engine: AudioEngine,
+    midi_handler: MidiHandler,
+    spectral_analyzer: SpectralAnalyzer,
+    harmony_generator: HarmonyGenerator,
+    is_processing: AtomicBool,
 }
 
-#[derive(Params)]
-struct NihPlugTemplateParams {
-    /// The parameter's ID is used to identify the parameter in the wrappred plugin API. As long as
-    /// these IDs remain constant, you can rename and reorder these fields as you wish. The
-    /// parameters are exposed to the host in the same order they were defined. In this case, this
-    /// gain parameter is stored as linear gain while the values are displayed in decibels.
-    #[id = "gain"]
-    pub gain: FloatParam,
+/// Plugin parameters
+#[derive(Debug, Clone)]
+pub struct HarmonySwarmParams {
+    pub harmony_type: HarmonyType,
+    pub voice_count: i32,
+    pub intensity: f32,
+    pub detune: f32,
+    pub formant_shift: f32,
+    pub midi_enabled: bool,
+    pub latency_compensation: bool,
 }
 
-impl Default for NihPlugTemplate {
+/// Harmony types supported by the plugin
+#[derive(Debug, PartialEq, Clone, Copy, Eq, Hash)]
+pub enum HarmonyType {
+    Major,
+    Minor,
+    Diminished,
+    Augmented,
+    Suspended,
+}
+
+impl Default for HarmonySwarm {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl HarmonySwarm {
+    pub fn new() -> Self {
+        Self {
+            params: HarmonySwarmParams::default(),
+            audio_engine: AudioEngine::new(48000.0, 1024),
+            midi_handler: MidiHandler::new().unwrap_or_else(|_| {
+                println!("Failed to initialize MIDI handler");
+                MidiHandler::dummy()
+            }),
+            spectral_analyzer: SpectralAnalyzer::new(4096, 0.75),
+            harmony_generator: HarmonyGenerator::new(),
+            is_processing: AtomicBool::new(false),
+        }
+    }
+    
+    pub fn process_audio(&mut self, input_samples: &[f32]) -> Vec<f32> {
+        if self.is_processing.load(Ordering::SeqCst) {
+            return input_samples.to_vec();
+        }
+        
+        self.is_processing.store(true, Ordering::SeqCst);
+        
+        // Process MIDI events
+        self.midi_handler.process_events(&mut self.params);
+        
+        // Perform spectral analysis
+        let spectral_frame = self.spectral_analyzer.analyze(input_samples);
+        
+        // Generate harmonies
+        let harmony_samples = self.harmony_generator.generate_harmonies(
+            &spectral_frame,
+            self.params.harmony_type,
+            self.params.voice_count as usize,
+            self.params.intensity,
+            self.params.detune,
+            self.params.formant_shift,
+        );
+        
+        // Mix input with harmonies
+        let output_samples: Vec<f32> = input_samples
+            .iter()
+            .zip(harmony_samples.iter())
+            .map(|(input, harmony)| input + harmony)
+            .collect();
+        
+        self.is_processing.store(false, Ordering::SeqCst);
+        output_samples
+    }
+    
+    pub fn set_harmony_type(&mut self, harmony_type: HarmonyType) {
+        self.params.harmony_type = harmony_type;
+    }
+    
+    pub fn set_voice_count(&mut self, voice_count: i32) {
+        self.params.voice_count = voice_count.max(1).min(8);
+    }
+    
+    pub fn set_intensity(&mut self, intensity: f32) {
+        self.params.intensity = intensity.max(0.0).min(1.0);
+    }
+    
+    pub fn set_detune(&mut self, detune: f32) {
+        self.params.detune = detune.max(-50.0).min(50.0);
+    }
+    
+    pub fn set_formant_shift(&mut self, formant_shift: f32) {
+        self.params.formant_shift = formant_shift.max(-100.0).min(100.0);
+    }
+    
+    pub fn get_params(&self) -> &HarmonySwarmParams {
+        &self.params
+    }
+}
+
+impl Default for HarmonySwarmParams {
     fn default() -> Self {
         Self {
-            params: Arc::new(NihPlugTemplateParams::default()),
+            harmony_type: HarmonyType::Major,
+            voice_count: 3,
+            intensity: 0.5,
+            detune: 0.0,
+            formant_shift: 0.0,
+            midi_enabled: true,
+            latency_compensation: true,
         }
     }
 }
-
-impl Default for NihPlugTemplateParams {
-    fn default() -> Self {
-        Self {
-            // This gain is stored as linear gain. NIH-plug comes with useful conversion functions
-            // to treat these kinds of parameters as if we were dealing with decibels. Storing this
-            // as decibels is easier to work with, but requires a conversion for every sample.
-            gain: FloatParam::new(
-                "Gain",
-                util::db_to_gain(0.0),
-                FloatRange::Skewed {
-                    min: util::db_to_gain(-30.0),
-                    max: util::db_to_gain(30.0),
-                    // This makes the range appear as if it was linear when displaying the values as
-                    // decibels
-                    factor: FloatRange::gain_skew_factor(-30.0, 30.0),
-                },
-            )
-            // Because the gain parameter is stored as linear gain instead of storing the value as
-            // decibels, we need logarithmic smoothing
-            .with_smoother(SmoothingStyle::Logarithmic(50.0))
-            .with_unit(" dB")
-            // There are many predefined formatters we can use here. If the gain was stored as
-            // decibels instead of as a linear gain value, we could have also used the
-            // `.with_step_size(0.1)` function to get internal rounding.
-            .with_value_to_string(formatters::v2s_f32_gain_to_db(2))
-            .with_string_to_value(formatters::s2v_f32_gain_to_db()),
-        }
-    }
-}
-
-impl Plugin for NihPlugTemplate {
-    const NAME: &'static str = "Nih Plug Template";
-    const VENDOR: &'static str = "Ludvig Rhodin";
-    const URL: &'static str = env!("CARGO_PKG_HOMEPAGE");
-    const EMAIL: &'static str = "rhodin.ludvig@gmail.com";
-
-    const VERSION: &'static str = env!("CARGO_PKG_VERSION");
-
-    // The first audio IO layout is used as the default. The other layouts may be selected either
-    // explicitly or automatically by the host or the user depending on the plugin API/backend.
-    const AUDIO_IO_LAYOUTS: &'static [AudioIOLayout] = &[AudioIOLayout {
-        main_input_channels: NonZeroU32::new(2),
-        main_output_channels: NonZeroU32::new(2),
-
-        aux_input_ports: &[],
-        aux_output_ports: &[],
-
-        // Individual ports and the layout as a whole can be named here. By default these names
-        // are generated as needed. This layout will be called 'Stereo', while a layout with
-        // only one input and output channel would be called 'Mono'.
-        names: PortNames::const_default(),
-    }];
-
-
-    const MIDI_INPUT: MidiConfig = MidiConfig::None;
-    const MIDI_OUTPUT: MidiConfig = MidiConfig::None;
-
-    const SAMPLE_ACCURATE_AUTOMATION: bool = true;
-
-    // If the plugin can send or receive SysEx messages, it can define a type to wrap around those
-    // messages here. The type implements the `SysExMessage` trait, which allows conversion to and
-    // from plain byte buffers.
-    type SysExMessage = ();
-    // More advanced plugins can use this to run expensive background tasks. See the field's
-    // documentation for more information. `()` means that the plugin does not have any background
-    // tasks.
-    type BackgroundTask = ();
-
-    fn params(&self) -> Arc<dyn Params> {
-        self.params.clone()
-    }
-
-    fn initialize(
-        &mut self,
-        _audio_io_layout: &AudioIOLayout,
-        _buffer_config: &BufferConfig,
-        _context: &mut impl InitContext<Self>,
-    ) -> bool {
-        // Resize buffers and perform other potentially expensive initialization operations here.
-        // The `reset()` function is always called right after this function. You can remove this
-        // function if you do not need it.
-        true
-    }
-
-    fn reset(&mut self) {
-        // Reset buffers and envelopes here. This can be called from the audio thread and may not
-        // allocate. You can remove this function if you do not need it.
-    }
-
-    fn process(
-        &mut self,
-        buffer: &mut Buffer,
-        _aux: &mut AuxiliaryBuffers,
-        _context: &mut impl ProcessContext<Self>,
-    ) -> ProcessStatus {
-        for channel_samples in buffer.iter_samples() {
-            // BROKEN: Hardcoded gain instead of using parameter
-            let gain = 1.0; // This should be: self.params.gain.smoothed.next();
-
-            for sample in channel_samples {
-                *sample *= gain;
-            }
-        }
-
-        ProcessStatus::Normal
-    }
-}
-
-impl ClapPlugin for NihPlugTemplate {
-    const CLAP_ID: &'static str = "com.your-domain.nih-plug-template";
-    const CLAP_DESCRIPTION: Option<&'static str> = Some("Template for creating an audio plugin");
-    const CLAP_MANUAL_URL: Option<&'static str> = Some(Self::URL);
-    const CLAP_SUPPORT_URL: Option<&'static str> = None;
-
-    // Don't forget to change these features
-    const CLAP_FEATURES: &'static [ClapFeature] = &[ClapFeature::AudioEffect, ClapFeature::Stereo];
-}
-
-impl Vst3Plugin for NihPlugTemplate {
-    const VST3_CLASS_ID: [u8; 16] = *b"nih-plug-templat";
-
-    // And also don't forget to change these categories
-    const VST3_SUBCATEGORIES: &'static [Vst3SubCategory] =
-        &[Vst3SubCategory::Fx, Vst3SubCategory::Dynamics];
-}
-
-nih_export_clap!(NihPlugTemplate);
-nih_export_vst3!(NihPlugTemplate);
