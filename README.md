@@ -60,7 +60,7 @@ The `cargo xtask dev-sign [plugin-name]` command (also supports auto-detection):
 
 - **Removes quarantine attributes** from plugin bundles (prevents "unable to verify malware" errors)
 - **Applies ad-hoc code signing** using `codesign --sign -` (bypasses Apple security)
-- **Creates symlinks** in your system plugin directories:
+- **Copies plugins** in your system plugin directories:
   - `~/Library/Audio/Plug-Ins/CLAP/` for CLAP plugins
   - `~/Library/Audio/Plug-Ins/VST3/` for VST3 plugins
 - **Handles plugin name mapping** automatically (e.g., "nih_plug_template" → "Nih Plug Template")
@@ -83,7 +83,7 @@ If no explicit name is defined, it converts kebab-case to Title Case (e.g., "my-
 - **"No plugin bundles found"**: Make sure you've run `cargo xtask bundle` first
 - **Permission errors**: The dev-sign command doesn't require sudo - it uses ad-hoc signing
 - **DAW still shows warnings**: Try restarting your DAW after running dev-sign
-- **Symlink issues**: The command automatically creates plugin directories if they don't exist
+- **Plugin not found**: The command automatically creates plugin directories if they don't exist
 
 ### Security Note
 

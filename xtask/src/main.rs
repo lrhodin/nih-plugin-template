@@ -243,26 +243,57 @@ fn create_plugin_symlink(plugin_path: &Path, plugin_type: &str) -> Result<(), Bo
         .join("Audio")
         .join("Plug-Ins")
         .join(plugin_type);
-    
+
     // Create the plugin directory if it doesn't exist
     fs::create_dir_all(&plugin_dir)?;
-    
-    let symlink_path = plugin_dir.join(plugin_path.file_name().unwrap());
-    
-    // Remove existing symlink if it exists
-    if symlink_path.exists() || symlink_path.is_symlink() {
-        fs::remove_file(&symlink_path)?;
+
+    let dest_path = plugin_dir.join(plugin_path.file_name().unwrap());
+
+    // Remove existing plugin if it exists (symlink or copy)
+    if dest_path.exists() || dest_path.is_symlink() {
+        if dest_path.is_dir() {
+            fs::remove_dir_all(&dest_path)?;
+        } else {
+            fs::remove_file(&dest_path)?;
+        }
     }
-    
-    // Convert to absolute path for the symlink target
-    let absolute_plugin_path = plugin_path.canonicalize()?;
-    
-    // Create the symlink with absolute path
-    std::os::unix::fs::symlink(&absolute_plugin_path, &symlink_path)?;
-    
-    println!("  ✓ Created symlink: {} -> {}", 
-             symlink_path.display(), 
-             absolute_plugin_path.display());
-    
+
+    // Copy the plugin bundle recursively instead of symlinking
+    // This prevents quarantine attributes from propagating
+    copy_dir_all(plugin_path, &dest_path)?;
+
+    // Clear any quarantine attributes on the copy
+    let _ = Command::new("xattr")
+        .args(&["-cr", dest_path.to_str().unwrap()])
+        .output();
+
+    // Re-sign the copied plugin
+    let _ = Command::new("codesign")
+        .args(&["--force", "--deep", "--sign", "-"])
+        .arg(&dest_path)
+        .output();
+
+    println!("  ✓ Copied and signed plugin to: {}", dest_path.display());
+
+    Ok(())
+}
+
+// Helper function to recursively copy directories
+fn copy_dir_all(src: &Path, dst: &Path) -> Result<(), Box<dyn std::error::Error>> {
+    fs::create_dir_all(&dst)?;
+
+    for entry in fs::read_dir(src)? {
+        let entry = entry?;
+        let ty = entry.file_type()?;
+        let src_path = entry.path();
+        let dst_path = dst.join(entry.file_name());
+
+        if ty.is_dir() {
+            copy_dir_all(&src_path, &dst_path)?;
+        } else {
+            fs::copy(&src_path, &dst_path)?;
+        }
+    }
+
     Ok(())
 }
