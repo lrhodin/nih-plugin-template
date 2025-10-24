@@ -1,11 +1,11 @@
 [package]
-name = "nih_plug_template"
-version = "0.1.0"
+name = "spectral_eel"
+version = "1.0.0"
 edition = "2021"
-authors = ["Ludvig Rhodin <rhodin.ludvig@gmail.com>"]
+authors = ["Autonomous Orchestra <ai@autonomous-orchestra.com>"]
 license = "GPL-3.0-or-later"
-homepage = "https://youtu.be/dQw4w9WgXcQ"
-description = "Template for creating an audio plugin"
+homepage = "https://autonomous-orchestra.com/spectral-eel"
+description = "Give your bass lines a life of their own - Spectral Eel Simulator"
 
 [workspace]
 members = ["xtask"]
@@ -14,9 +14,12 @@ members = ["xtask"]
 crate-type = ["cdylib"]
 
 [dependencies]
-# Remove the `assert_process_allocs` feature to allow allocations on the audio
-# thread in debug builds.
+# Core plugin framework
 nih_plug = { git = "https://github.com/robbert-vdh/nih-plug.git", features = ["assert_process_allocs"] }
+# DSP libraries
+realfft = "2.0"
+num-traits = "0.2"
+rand = "0.8"
 # Uncomment the below line to disable the on-by-default VST3 feature to remove
 # the GPL compatibility requirement
 # nih_plug = { git = "https://github.com/robbert-vdh/nih-plug.git", default-features = false, features = ["assert_process_allocs"] }
