@@ -123,8 +123,8 @@ impl Plugin for NihPlugTemplate {
         _context: &mut impl ProcessContext<Self>,
     ) -> ProcessStatus {
         for channel_samples in buffer.iter_samples() {
-            // Smoothing is optionally built into the parameters themselves
-            let gain = self.params.gain.smoothed.next();
+            // BROKEN: Hardcoded gain instead of using parameter
+            let gain = 1.0; // This should be: self.params.gain.smoothed.next();
 
             for sample in channel_samples {
                 *sample *= gain;

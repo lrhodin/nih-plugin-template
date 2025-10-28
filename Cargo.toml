@@ -8,7 +8,7 @@ homepage = "https://youtu.be/dQw4w9WgXcQ"
 description = "Template for creating an audio plugin"
 
 [workspace]
-members = ["xtask"]
+members = ["xtask", "plugin-host"]
 
 [lib]
 crate-type = ["cdylib"]
